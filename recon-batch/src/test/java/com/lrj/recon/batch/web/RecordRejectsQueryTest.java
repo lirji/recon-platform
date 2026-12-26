@@ -18,17 +18,20 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 /** 载入期拒绝行分页查询契约(H2/MockMvc)。 */
 @SpringBootTest
 @AutoConfigureMockMvc
+@org.springframework.transaction.annotation.Transactional
 class RecordRejectsQueryTest {
 
     @Autowired MockMvc mvc;
     @Autowired JdbcTemplate jdbc;
 
-    private static final String RUN = "MARKETING_3WAY:2026-08-18:1";
+    // 使用独立批次并在每个用例结束后回滚，避免与共享测试库中同账期的运行记录冲突。
+    private static final int SEQUENCE = 8192;
+    private static final String RUN = "MARKETING_3WAY:2026-08-18:" + SEQUENCE;
     private static final Instant T0 = Instant.parse("2026-08-18T10:00:00Z");
 
     @BeforeEach
     void reset() {
-        jdbc.update("DELETE FROM recon_record_reject");
+        jdbc.update("DELETE FROM recon_record_reject WHERE run_id=?", RUN);
         jdbc.update("DELETE FROM recon_run WHERE run_id=?", RUN);
         Timestamp time = Timestamp.from(T0);
         jdbc.update("""
@@ -36,7 +39,7 @@ class RecordRejectsQueryTest {
                     match_window_from, match_window_to, bucket_count, status, revision, created_at, updated_at,
                     started_at, finished_at)
                 VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)
-                """, RUN, "MARKETING_3WAY", "2026-08-18", 1, time, time, time, 1, "COMPLETED", 1L,
+                """, RUN, "MARKETING_3WAY", "2026-08-18", SEQUENCE, time, time, time, 1, "COMPLETED", 1L,
                 time, time, time, time);
     }
 
