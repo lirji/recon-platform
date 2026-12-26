@@ -58,7 +58,7 @@ const TEMPLATE = JSON.stringify(
 export function ScenarioEditorDrawer({ editing, existingCodes, onClose }: Props) {
   const screens = Grid.useBreakpoint()
   const queryClient = useQueryClient()
-  const { message } = App.useApp()
+  const { message, modal } = App.useApp()
   const canWrite = useAuth().can('recon.launch')
 
   const detail = useQuery({
@@ -72,7 +72,7 @@ export function ScenarioEditorDrawer({ editing, existingCodes, onClose }: Props)
   const [enabled, setEnabled] = useState(true)
   const [parseError, setParseError] = useState<string | null>(null)
   const [saveError, setSaveError] = useState<string | null>(null)
-  const jsonDirtyRef = useRef(false)
+  const baseline = useRef({ text: '', enabled: true })
 
   // 播种:仅当 (mode:code) 变化才 seed,ref-guard 防后台 refetch 覆盖用户编辑、防切换场景残留。
   const seededKeyRef = useRef<string | null>(null)
@@ -89,7 +89,7 @@ export function ScenarioEditorDrawer({ editing, existingCodes, onClose }: Props)
         setEnabled(true)
         setParseError(null)
         setSaveError(null)
-        jsonDirtyRef.current = false
+        baseline.current = { text: TEMPLATE, enabled: true }
         seededKeyRef.current = seedKey
       }
     } else if (detail.data && seededKeyRef.current !== seedKey) {
@@ -99,7 +99,7 @@ export function ScenarioEditorDrawer({ editing, existingCodes, onClose }: Props)
       setEnabled(detail.data.enabled) // M1: enabled 从 detail 播种,避免不碰开关静默翻转
       setParseError(null)
       setSaveError(null)
-      jsonDirtyRef.current = false
+      baseline.current = { text, enabled: detail.data.enabled }
       seededKeyRef.current = seedKey
     }
   }, [editing, seedKey, detail.data])
@@ -156,7 +156,6 @@ export function ScenarioEditorDrawer({ editing, existingCodes, onClose }: Props)
 
   const applyForm = (next: ScenarioFormValue) => {
     setFormValue(next)
-    jsonDirtyRef.current = false
     setParseError(null)
     try {
       setJsonText(serializeScenarioForm(next))
@@ -167,12 +166,27 @@ export function ScenarioEditorDrawer({ editing, existingCodes, onClose }: Props)
 
   const applyJson = (text: string) => {
     setJsonText(text)
-    jsonDirtyRef.current = true
     const parsed = parseScenarioForm(text)
     if (parsed) {
       setFormValue(parsed)
       setParseError(null)
+    } else {
+      setFormValue(null)
+      setParseError('当前定义无法在表单中显示，请核对原文。')
     }
+  }
+
+  const dirty = Boolean(editing && seededKeyRef.current === seedKey && (jsonText !== baseline.current.text || enabled !== baseline.current.enabled))
+  const closeEditor = () => {
+    if (mutation.isPending) return
+    if (!dirty) return onClose()
+    modal.confirm({
+      title: '放弃场景修改？',
+      content: editing?.code || '新建场景尚未保存',
+      okText: '放弃修改', cancelText: '继续编辑',
+      okButtonProps: { danger: true },
+      onOk: onClose,
+    })
   }
 
   const title = editing?.mode === 'new' ? '新建场景' : `编辑场景 ${editing?.code ?? ''}`
@@ -181,7 +195,7 @@ export function ScenarioEditorDrawer({ editing, existingCodes, onClose }: Props)
     <Drawer
       title={title}
       open={Boolean(editing)}
-      onClose={onClose}
+      onClose={closeEditor}
       destroyOnHidden
       width={screens.md ? 900 : '100%'}
     >
@@ -197,17 +211,17 @@ export function ScenarioEditorDrawer({ editing, existingCodes, onClose }: Props)
               type="warning"
               showIcon
               message="这是内置场景 MARKETING_3WAY"
-              description="停用只影响配置目录的理解，不会挡住运行管理里的硬编码发起路径。"
+              description="停用只影响配置目录。运行管理仍可发起该内置场景。"
             />
           )}
           {/* 操作行置顶:规避移动端软键盘遮挡底部按钮 */}
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
+          <div className="scenario-editor-actions" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
             <Space>
               <Typography.Text>启用</Typography.Text>
-              <Switch
+              <Switch aria-label="启用场景"
                 checked={enabled}
                 onChange={setEnabled}
-                disabled={!canWrite}
+                disabled={!canWrite || mutation.isPending}
                 checkedChildren="启用"
                 unCheckedChildren="停用"
               />
@@ -215,6 +229,7 @@ export function ScenarioEditorDrawer({ editing, existingCodes, onClose }: Props)
                 <Typography.Text type="secondary">版本 v{detail.data.version}</Typography.Text>
               )}
             </Space>
+            {dirty && <Typography.Text type="secondary" role="status">有未保存修改</Typography.Text>}
             {canWrite && (
               <Button type="primary" onClick={handleSave} loading={mutation.isPending}>
                 保存
@@ -224,7 +239,7 @@ export function ScenarioEditorDrawer({ editing, existingCodes, onClose }: Props)
           {formValue && (
             <ScenarioDefinitionForm
               value={formValue}
-              disabled={!canWrite}
+              disabled={!canWrite || mutation.isPending}
               lockCode={editing?.mode === 'edit'}
               onChange={applyForm}
             />
@@ -238,7 +253,7 @@ export function ScenarioEditorDrawer({ editing, existingCodes, onClose }: Props)
                 children: (
                   <div>
                     <Typography.Text type="secondary">
-                      保存提交原文。绝对容差走字符串字段，避免大于 2^53 的分值被 Number 舍入。
+                      保存时提交当前原文。绝对容差请使用字符串，避免大额数值丢失精度。
                     </Typography.Text>
                     <Input.TextArea
                       className="mono"
@@ -246,7 +261,7 @@ export function ScenarioEditorDrawer({ editing, existingCodes, onClose }: Props)
                       value={jsonText}
                       onChange={(e) => applyJson(e.target.value)}
                       autoSize={{ minRows: 12, maxRows: 26 }}
-                      readOnly={!canWrite}
+                      readOnly={!canWrite || mutation.isPending}
                       status={parseError ? 'error' : undefined}
                       style={{ marginTop: 8 }}
                     />
