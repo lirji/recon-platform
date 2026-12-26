@@ -17,6 +17,8 @@ Desktop.ini
 .settings/
 .factorypath
 **/out/
+# 对账核心的出站端口是 Java 源码，不能随构建目录一起忽略。
+!recon-core/src/main/java/com/lrj/recon/core/application/port/out/
 # Claude Code 本地私有配置(共享配置仍纳入版本控制)
 .claude/settings.local.json
 
