@@ -348,6 +348,14 @@ test('admin can view and edit a config-driven scenario (raw-text submit preserve
   await expect(textarea).toBeVisible()
   await expect(textarea).toHaveValue(/MARKETING_3WAY/)
 
+  // 空值是合法 JSON，但不能作为场景提交。取消关闭后应保留输入。
+  await textarea.fill('null')
+  await page.getByRole('button', { name: /保\s*存/ }).click()
+  await expect(page.getByText('场景定义必须是包含非空 code 的 JSON 对象')).toBeVisible()
+  await textarea.press('Escape')
+  await page.getByRole('button', { name: '继续编辑' }).click()
+  await expect(textarea).toHaveValue('null')
+
   // 编辑为含大额 absToleranceMinor 的定义, 保存 —— 断言 PUT body 原文逐字含大数(证明 axios+网络原样透传)
   const big = '9007199254740993'
   const raw = `{"code":"MARKETING_3WAY","segments":[{"id":"SEG1","leftRole":"MARKETING","rightRole":"ACCOUNTING","spineRole":null,"stageLabel":"SEG1","matchKeyField":"k","groupKeyField":"k","left":{"sourceType":"db","params":{}},"right":{"sourceType":"db","params":{}},"rule":{"evaluatorType":"TOLERANCE","absToleranceMinor":${big},"ratioToleranceBps":0,"enabledTypes":null}}]}`

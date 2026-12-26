@@ -132,6 +132,10 @@ export function ScenarioEditorDrawer({ editing, existingCodes, onClose }: Props)
       setParseError(`JSON 语法错误：${e instanceof Error ? e.message : String(e)}`)
       return
     }
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed) || typeof parsed.code !== 'string' || !parsed.code.trim()) {
+      setParseError('场景定义必须是包含非空 code 的 JSON 对象')
+      return
+    }
     const pathCode = editing?.mode === 'edit' ? editing.code! : parsed.code
     if (!pathCode) {
       setParseError('定义缺少 code')
