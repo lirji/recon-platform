@@ -324,6 +324,8 @@ test('operator can list and approve a benefit remediation', async ({ page }) => 
   await page.goto('/dashboard')
   await navigateByMenu(page, '权益补救')
   await expect(page.getByRole('heading', { name: '权益补救' })).toBeVisible()
+  await page.getByLabel('筛选货主业务租户').fill('recon-platform')
+  await page.getByRole('button', { name: /^筛\s*选$/ }).click()
   await expect(page.getByText('sug-1').first()).toBeVisible()
   await page.getByRole('button', { name: /批准/ }).first().click()
   await page.getByLabel('审批引用').fill('APPROVAL-1')
